@@ -82,7 +82,7 @@ legend.onAdd = () => {
   const d = L.DomUtil.create('div', 'panel');
   const n = facilities.features.filter(f => f.properties.permit === PERMIT).length;
   d.innerHTML = `<h3>${PERMIT} permits (${n} ${n === 1 ? 'facility' : 'facilities'})</h3>` +
-    [[1500, 'Within 1,500 ft'], [2500, '1,500–2,500 ft'], [5000, '2,500–5,000 ft']].map(([k, t]) =>
+    [[1500, 'Within 1,500 ft (~5 min walk)'], [2500, '1,500–2,500 ft (~10 min walk)'], [5000, '2,500–5,000 ft (~20 min walk)']].map(([k, t]) =>
       `<label style="cursor:default"><span class="sq" style="background:${col};opacity:${Math.min(1, OPAC[k] + 0.2)}"></span><span>${t}</span></label>`).join('') +
     `<label style="cursor:default"><span class="sw" style="background:${col}"></span><span>Facility</span></label>` +
     '<label style="cursor:default"><span class="sq" style="border:2px dashed #191919;background:none"></span><span>Cully neighborhood</span></label>' +
