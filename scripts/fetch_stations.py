@@ -138,7 +138,16 @@ def airnow_rows(hour_utc):
 
 
 def airnow_time(r):
-    dt = datetime.strptime(f"{r['ValidDate']} {r['ValidTime']}", "%m/%d/%y %H:%M")
+    # AirNow's fact sheet says mm/dd/yy, but the live files use mm/dd/yyyy
+    stamp = f"{r['ValidDate']} {r['ValidTime']}"
+    for fmt in ("%m/%d/%Y %H:%M", "%m/%d/%y %H:%M"):
+        try:
+            dt = datetime.strptime(stamp, fmt)
+            break
+        except ValueError:
+            continue
+    else:
+        raise ValueError(f"unrecognized AirNow date {stamp!r}")
     return int(dt.replace(tzinfo=timezone.utc).timestamp())
 
 
