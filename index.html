@@ -71,6 +71,8 @@
   .pin.sel{outline:3px solid #000;outline-offset:2px}
   .shape{display:inline-block;width:12px;height:12px;background:var(--muted);border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35);vertical-align:-1px}
   .shape.pa{border-radius:50%} .shape.deq{border-radius:2px} .shape.epa{transform:rotate(45deg);width:10px;height:10px}
+  /* ?embed=1 (for the CullySmells site): no page heading, the host page has its own */
+  html.embed header{display:none}
   @media (max-width:820px){
     .app{grid-template-columns:1fr;grid-template-rows:52% 48%}
     aside{border-left:0;border-top:1px solid var(--line)}
@@ -113,6 +115,7 @@
 <script src="https://cdn.jsdelivr.net/npm/esri-leaflet-vector@4.3.2/dist/esri-leaflet-vector.js"></script>
 <script>
 (function(){
+  if (/[?&]embed=1\b/.test(location.search)) document.documentElement.classList.add('embed');
   /* ---------- settings ---------- */
   var DATA_URL_OVERRIDE = '';   // optional: full URL of stations.json
   var REFRESH_MIN = 5;          // how often the open page re-reads the feed
