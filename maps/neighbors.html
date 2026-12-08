@@ -85,7 +85,7 @@ legend.onAdd = () => {
     `<label><input type="checkbox" checked data-p="${p}"><span class="sw" style="background:${COLORS[p]}"></span>` +
     `<span>${p} (${n(p)})<span class="sub">${DESC[p]}</span></span></label>`).join('') +
     `<label><input type="checkbox" checked data-p="none"><span class="sw" style="background:${NP_COL};border:3px solid ${NP_EDGE};box-sizing:border-box"></span>` +
-    `<span>No DEQ permit on record (${NOPERMIT.features.length})<span class="sub">Neighbors of Concern without an air permit</span></span></label>` +
+    `<span>No DEQ permit on record (${NOPERMIT.features.length})<span class="sub">Neighbors of Concern</span></span></label>` +
     '<label style="cursor:default"><span class="sq" style="border:2px dashed #191919;background:none"></span><span>Cully neighborhood</span></label>';
   L.DomEvent.disableClickPropagation(d);
   d.querySelectorAll('input').forEach(i => i.addEventListener('change', e => {
