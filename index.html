@@ -195,7 +195,7 @@
       (s.aqs?' · AQS '+esc(s.aqs):'')+'<br>'+esc(s.pollutant||'PM2.5')+' AQI'+
       (s.pm!=null?' · '+(+s.pm).toFixed(1)+' µg/m³':'')+' · '+ago(s.measured)+
       (q?'<br><span class="flag">'+esc(q)+'</span>':'')+'</p>'+
-      (ex.length?'<div class="chips">'+ex.map(function(k){return '<span class="chip">'+esc(k)+' AQI '+s.extra[k]+'</span>';}).join('')+'</div>':'')+
+      (ex.length?'<div class="chips">'+ex.map(function(k){var v=s.extra[k]; return '<span class="chip">'+esc(k)+' '+esc(typeof v==='number'?'AQI '+v:v)+'</span>';}).join('')+'</div>':'')+
       (s.note?'<p class="meta">'+esc(s.note)+'</p>':'')+
       (s.link?'<p class="meta"><a href="'+esc(s.link)+'" target="_blank" rel="noopener">Open at the source ↗</a></p>':'')+
       '<div class="range" role="group" aria-label="History range">'+

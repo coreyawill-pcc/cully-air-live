@@ -151,6 +151,16 @@ def airnow_time(r):
     return int(dt.replace(tzinfo=timezone.utc).timestamp())
 
 
+def pm_aqi_of(r):
+    """NowCast PM2.5 AQI from AirNow, or, when AirNow leaves it blank but has a
+    raw hourly PM2.5 value, the AQI of that hourly value."""
+    aqi = num(r["PM25_AQI"])
+    if aqi is not None:
+        return int(round(aqi))
+    raw = num(r["PM25"])
+    return pm25_to_aqi(raw) if raw is not None else None
+
+
 def fetch_airnow(cfgs, prev, now, hours_back):
     if not cfgs:
         return [], "not configured"
@@ -181,9 +191,9 @@ def fetch_airnow(cfgs, prev, now, hours_back):
         pts = []
         latest = None
         for r in rows:
-            aqi = num(r["PM25_AQI"])
+            aqi = pm_aqi_of(r)
             if aqi is not None:
-                pts.append([airnow_time(r) + 3600, int(round(aqi))])
+                pts.append([airnow_time(r) + 3600, aqi])
                 latest = latest or r
         if latest is None and rows:
             latest = rows[0]
@@ -191,15 +201,21 @@ def fetch_airnow(cfgs, prev, now, hours_back):
             st.update(qc="not_reporting", hist=old)
             out.append(st)
             continue
-        pm_aqi = num(latest["PM25_AQI"])
+        pm_aqi = pm_aqi_of(latest)
+        nowcast = num(latest["PM25_AQI"]) is not None
         extra = {}
-        for p, label in (("OZONE", "Ozone"), ("NO2", "NO₂"), ("PM10", "PM10")):
+        for p, label, unit in (("OZONE", "Ozone", "ppb"), ("NO2", "NO₂", "ppb"), ("PM10", "PM10", "µg/m³"),
+                               ("CO", "CO", "ppm"), ("SO2", "SO₂", "ppb")):
             v = num(latest.get(f"{p}_AQI"))
+            raw = num(latest.get(p))
             if v is not None:
-                extra[label] = int(round(v))
+                extra[label] = f"AQI {int(round(v))}"
+            elif raw is not None:
+                extra[label] = f"{raw:g} {unit}"
         st.update(lat=num(latest["Latitude"]) or st["lat"], lon=num(latest["Longitude"]) or st["lon"],
                   aqi=None if pm_aqi is None else int(round(pm_aqi)),
-                  pm=num(latest["PM25"]), pollutant="PM2.5 (NowCast)",
+                  pm=num(latest["PM25"]),
+                  pollutant="PM2.5 (NowCast)" if nowcast else "PM2.5 (hourly)",
                   measured=airnow_time(latest) + 3600,  # value covers the hour starting ValidTime
                   qc="ok" if pm_aqi is not None else "no_pm25",
                   extra=extra, airnow_name=latest["SiteName"],
