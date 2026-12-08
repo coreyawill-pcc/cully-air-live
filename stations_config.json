@@ -14,14 +14,10 @@
      "network": "Oregon DEQ", "operator": "Oregon DEQ (aqi.oregon.gov)",
      "lat": 45.5419, "lon": -122.5797,
      "note": "DEQ Air Quality Index station."},
-    {"source": "airnow", "aqs": "410512011", "name": "Portland Cully Helensview",
-     "network": "Oregon DEQ", "operator": "Oregon DEQ (aqi.oregon.gov) · EPA AQS",
-     "also": "EPA",
-     "lat": 45.5634, "lon": -122.5753,
-     "note": "DEQ Air Quality Index station at Helensview School, also a DEQ air toxics site. Air toxics are lab samples, published in EPA's AQS database months later, so they are not live."},
-    {"source": "airnow", "aqs": "410512010", "name": "Portland NATTS (Humboldt School)",
-     "network": "EPA", "operator": "EPA National Air Toxics Trends Station, run by Oregon DEQ",
-     "lat": 45.55808, "lon": -122.670982,
-     "note": "EPA's Portland air toxics trends station. The live value is DEQ's PM2.5 sensor estimate at the site; air toxics are lab samples, not live."}
+    {"source": "airnow", "aqs": "410512011", "name": "Portland NATTS (Helensview School)",
+     "network": "EPA", "operator": "EPA National Air Toxics Trends Station, run by Oregon DEQ · also a DEQ Air Quality Index station",
+     "also": "Oregon DEQ",
+     "lat": 45.562192, "lon": -122.575705,
+     "note": "EPA's active Portland air toxics trends station (NATTS), at Helensview School in Cully, run by Oregon DEQ. The live value is DEQ's hourly PM2.5 NowCast at the site; air toxics are lab samples published in EPA's AQS database months later, so they are not live."}
   ]
 }
