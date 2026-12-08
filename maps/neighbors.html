@@ -68,6 +68,14 @@ function pointLayer(filter) {
 
 const groups = {};
 ORDER.forEach(p => { groups[p] = pointLayer(x => x === p).addTo(map); });
+const NOPERMIT = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "Rolling Coal Diesel", "dir": "top", "detail": "No DEQ air permit", "note": "", "address": "5940 NE Cully Boulevard"}, "geometry": {"type": "Point", "coordinates": [-122.591352, 45.565439]}}, {"type": "Feature", "properties": {"name": "Industrial Tire Service", "dir": "bottom", "detail": "No DEQ air permit", "note": "", "address": "7331 NE Lombard Street"}, "geometry": {"type": "Point", "coordinates": [-122.587009, 45.562917]}}]};
+const NP_COL = '#FFFFFF', NP_EDGE = '#5A5F66';
+groups['none'] = L.geoJSON(NOPERMIT, {
+  pointToLayer: (f, ll) => L.circleMarker(ll, {radius: 8, color: NP_EDGE, weight: 3, fillColor: NP_COL, fillOpacity: 1}),
+  onEachFeature: (f, l) => l.bindPopup(`<div class="pop-name">${esc(f.properties.name)}</div>` +
+    `<span class="badge" style="background:${NP_EDGE};color:#fff">No DEQ permit on record</span>` +
+    `<div class="pop-detail">${esc(f.properties.detail)}</div><div class="pop-addr">${esc(f.properties.address)}</div>`)
+}).addTo(map);
 map.fitBounds(L.featureGroup(Object.values(groups)).getBounds().pad(0.08));
 const legend = L.control({position: 'topright'});
 legend.onAdd = () => {
@@ -76,6 +84,8 @@ legend.onAdd = () => {
   d.innerHTML = '<h3>Permit type</h3>' + ORDER.map(p =>
     `<label><input type="checkbox" checked data-p="${p}"><span class="sw" style="background:${COLORS[p]}"></span>` +
     `<span>${p} (${n(p)})<span class="sub">${DESC[p]}</span></span></label>`).join('') +
+    `<label><input type="checkbox" checked data-p="none"><span class="sw" style="background:${NP_COL};border:3px solid ${NP_EDGE};box-sizing:border-box"></span>` +
+    `<span>No DEQ permit on record (${NOPERMIT.features.length})<span class="sub">Neighbors of Concern without an air permit</span></span></label>` +
     '<label style="cursor:default"><span class="sq" style="border:2px dashed #191919;background:none"></span><span>Cully neighborhood</span></label>';
   L.DomEvent.disableClickPropagation(d);
   d.querySelectorAll('input').forEach(i => i.addEventListener('change', e => {
