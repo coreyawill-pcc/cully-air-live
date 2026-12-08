@@ -92,7 +92,7 @@ legend.onAdd = () => {
     [[1500, 'Within 1,500 ft (~5 min walk)'], [2500, '1,500–2,500 ft (~10 min walk)'], [5000, '2,500–5,000 ft (~20 min walk)']].map(([k, t]) =>
       `<label style="cursor:default"><span class="sq" style="background:${col};opacity:${Math.min(1, OPAC[k] + 0.25)}"></span><span>${t}</span></label>`).join('') +
     '<label style="cursor:default"><span class="sq" style="border:2px dashed #191919;background:none"></span><span>Cully neighborhood</span></label>' +
-    '<span class="sub" style="display:block;margin-top:6px">The facilities we are advocating for stricter, upgraded permits. Click a site for details.</span>';
+    '<span class="sub" style="display:block;margin-top:6px">Neighbors of Concern are facilities that we believe should be subject to stricter permitting requirements. Click a site for details.</span>';
   return d;
 };
 legend.addTo(map);
