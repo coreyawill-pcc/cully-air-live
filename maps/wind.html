@@ -77,7 +77,7 @@ function draw(i) {
   if (wedgeLayer) map.removeLayer(wedgeLayer);
   if (roseLayer) map.removeLayer(roseLayer);
   wedgeLayer = L.geoJSON(d.wedges, {interactive: false,
-    style: f => ({stroke: false, fillColor: '#E8486A', fillOpacity: Math.min(0.5, 0.03 + f.properties.pct_time_toward / 45)})}).addTo(map);
+    style: f => ({stroke: false, fillColor: '#E8486A', fillOpacity: Math.min(0.32, 0.015 + f.properties.pct_time_toward / 90)})}).addTo(map);
   roseLayer = L.geoJSON(d.rose, {
     style: f => ({color: '#191919', weight: 0.6, fillColor: SPEED[f.properties.speed_class], fillOpacity: 0.95}),
     onEachFeature: (f, l) => l.bindTooltip(`Toward ${f.properties.toward_dir} (from ${f.properties.from_dir}), ${f.properties.speed_class}: ${f.properties.pct}% of hours`, {sticky: true})
