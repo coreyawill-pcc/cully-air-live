@@ -167,6 +167,7 @@ def fetch_airnow(cfgs, prev, now, hours_back):
     want = {c["aqs"][-9:]: c for c in cfgs}
     found = {}   # aqs -> list of rows, newest first
     files = 0
+    near_rows, hours_back_newest = [], [True]
     top = datetime.fromtimestamp(now, timezone.utc).replace(minute=0, second=0, microsecond=0)
     for h in range(0, hours_back + 1):
         hour = top - timedelta(hours=h)
@@ -180,6 +181,9 @@ def fetch_airnow(cfgs, prev, now, hours_back):
             k = r.get("AQSID", "")[-9:]
             if k in want:
                 found.setdefault(k, []).append(r)
+            if hours_back_newest[0] is not None:
+                near_rows.append(r)
+        hours_back_newest[0] = None  # only scan the newest file for nearby sites
     out = []
     for k, c in want.items():
         sid_key = f"aqs{k}"
@@ -223,6 +227,23 @@ def fetch_airnow(cfgs, prev, now, hours_back):
         if now - st["measured"] > 4 * 3600:
             st["qc"] = "stale"
         out.append(st)
+    # Diagnostics: AirNow sites within ~1 km of each configured monitor, so a
+    # monitor reported under a different AQS ID is easy to spot in stations.json.
+    near = {}
+    for st in out:
+        if st["lat"] is None:
+            continue
+        hits = []
+        for r in near_rows:
+            la, lo = num(r["Latitude"]), num(r["Longitude"])
+            if la is None or lo is None:
+                continue
+            if abs(la - st["lat"]) < 0.009 and abs(lo - st["lon"]) < 0.013:
+                hits.append({"aqs": r["AQSID"], "name": r["SiteName"], "pm25_aqi": r["PM25_AQI"],
+                             "pm25": r["PM25"], "measures": "".join(
+                                 k[0] for k in ("Ozone", "PM10", "PM25", "NO2") if r.get(f"{k}_Measured") == "1")})
+        near[st["name"]] = hits
+    fetch_airnow.diagnostics = near
     n = sum(1 for s in out if s["qc"] in ("ok", "no_pm25"))
     return out, f"ok: {n}/{len(cfgs)} sites from {files} hourly files"
 
@@ -264,7 +285,8 @@ def main():
         log(f"{name}: {msg}")
 
     with open(out_path, "w") as f:
-        json.dump({"updated": now, "sources": sources, "stations": stations},
+        json.dump({"updated": now, "sources": sources, "stations": stations,
+                   "airnow_nearby": getattr(fetch_airnow, "diagnostics", {})},
                   f, separators=(",", ":"), ensure_ascii=False)
     print(f"Wrote {len(stations)} stations")
 
