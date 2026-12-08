@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cully Air Quality: Live Monitors</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <style>
   :root{
     --ink:#1d2b2a; --muted:#5d6e6c; --paper:#f6f8f7; --line:#d5dedb; --accent:#0d6b63; --card:#fff;
@@ -91,7 +92,8 @@
       <label><input type="checkbox" data-net="epa" checked> <span class="shape epa"></span> EPA</label>
       <label>Basemap
         <select id="basemap">
-          <option value="World_Imagery" selected>Imagery</option>
+          <option value="newspaper" selected>Newspaper</option>
+          <option value="World_Imagery">Imagery</option>
           <option value="Canvas/World_Light_Gray_Base">Light gray</option>
           <option value="World_Street_Map">Streets</option>
           <option value="Canvas/World_Dark_Gray_Base">Dark gray</option>
@@ -107,6 +109,8 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/esri-leaflet@3.0.12/dist/esri-leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/esri-leaflet-vector@4.3.2/dist/esri-leaflet-vector.js"></script>
 <script>
 (function(){
   /* ---------- settings ---------- */
@@ -130,18 +134,26 @@
   var $=function(id){return document.getElementById(id);};
 
   /* ---------- map ---------- */
+  // Default basemap: Esri "Newspaper" vector basemap (public item, no key needed)
+  var NEWSPAPER_ITEM = 'dfb04de5f3144a80bc3f9f336228d24a';
   var map=L.map('map').setView([45.5585,-122.615],13), baseLayer=null;
   function setBase(name){
     if(baseLayer)map.removeLayer(baseLayer);
-    baseLayer=L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/'+name+'/MapServer/tile/{z}/{y}/{x}',
-      {maxZoom:19,attribution:'Tiles &copy; Esri'}).addTo(map); baseLayer.bringToBack();
+    if(name==='newspaper' && L.esri && L.esri.Vector){
+      baseLayer=L.esri.Vector.vectorTileLayer(NEWSPAPER_ITEM).addTo(map);
+    } else {
+      if(name==='newspaper') name='Canvas/World_Light_Gray_Base';  // plugin failed to load
+      baseLayer=L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/'+name+'/MapServer/tile/{z}/{y}/{x}',
+        {maxZoom:19,attribution:'Tiles &copy; Esri'}).addTo(map);
+    }
+    if(baseLayer.bringToBack) baseLayer.bringToBack();
   }
-  setBase('World_Imagery');
+  setBase('newspaper');
   $('basemap').onchange=function(){ setBase(this.value); };
   if (L.esri) {
     map.createPane('cully'); map.getPane('cully').style.zIndex=350;
     L.esri.featureLayer({url:CULLY_URL, pane:'cully', interactive:false,
-      style:function(){return {color:'#7af5ca',weight:3,fillColor:'#7af5ca',fillOpacity:.06};}}).addTo(map);
+      style:function(){return {color:'#7AF5CA',weight:5,fill:false};}}).addTo(map);  // matches the ArcGIS Pro layout
   }
 
   var markers=L.layerGroup().addTo(map), stations=[], selected=null, range=72, compare=true, show={pa:true,deq:true,epa:true}, fitted=false;
