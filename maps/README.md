@@ -10,4 +10,4 @@ reprojected to WGS84), so there is nothing else to load.
 | `buffers-basic.html`, `buffers-general.html`, `buffers-standard.html` | 1,500 / 2,500 / 5,000 ft rings around each facility of that permit type |
 | `concern.html` | Neighbors of concern: Porter W. Yett, Myers Container, Rolling Coal Diesel, Industrial Tire Service, with rings |
 
-Basemap: CARTO light (OpenStreetMap data). Facility data: Oregon DEQ air permit records.
+Basemap: OpenStreetMap (shown in grayscale). Facility data: Oregon DEQ air permit records.
