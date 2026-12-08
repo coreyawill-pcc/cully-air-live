@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Combine PurpleAir sensors and DEQ/EPA regulatory monitors into one feed.
+
+Usage: fetch_stations.py CONFIG_JSON PREV_JSON OUT_JSON
+
+Sources
+  PurpleAir  api.purpleair.com/v1/sensors (env PURPLEAIR_API_KEY), EPA-corrected.
+  DEQ / EPA  AirNow hourly observation files (files.airnowtech.org, no key).
+             Oregon DEQ sends its real-time monitor data to EPA's AirNow, so
+             this is the same reading aqi.oregon.gov shows, keyed by AQS site ID.
+             (EPA's AQS / AirData holds validated data only, months later.)
+
+Output (stations.json)
+  {"updated": unix, "sources": {...status per source...},
+   "stations": [{"id","name","network","operator","lat","lon","aqi","pm",
+                 "pollutant","measured","qc","note","also","extra",
+                 "hist": [[unix, aqi], ...]}]}
+"""
+import csv
+import io
+import json
+import os
+import sys
+import time
+import urllib.parse
+from datetime import datetime, timedelta, timezone
+
+from aq_common import combine_channels, epa_correct_atm, http_get, http_json, pm25_to_aqi
+
+KEEP_SECONDS = 7 * 86400
+PA_API = "https://api.purpleair.com/v1/sensors"
+PA_FIELDS = "name,latitude,longitude,humidity,pm2.5_atm_a,pm2.5_atm_b,last_seen"
+AIRNOW_FILE = "https://files.airnowtech.org/airnow/{y}/{ymd}/HourlyAQObs_{ymdh}.dat"
+AIRNOW_COLS = ["AQSID", "SiteName", "Status", "EPARegion", "Latitude", "Longitude",
+               "Elevation", "GMTOffset", "CountryCode", "StateName", "ValidDate",
+               "ValidTime", "DataSource", "ReportingArea_PipeDelimited", "OZONE_AQI",
+               "PM10_AQI", "PM25_AQI", "NO2_AQI", "Ozone_Measured", "PM10_Measured",
+               "PM25_Measured", "NO2_Measured", "PM25", "PM25_Unit", "OZONE",
+               "OZONE_Unit", "NO2", "NO2_Unit", "CO", "CO_Unit", "SO2", "SO2_Unit",
+               "PM10", "PM10_Unit"]
+
+
+def log(*a):
+    print(*a, file=sys.stderr)
+
+
+def num(v):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if f < -900 else f  # AirNow uses -999 for missing
+
+
+def merge_hist(old, new_points, now):
+    """Merge [t, aqi] points, de-duplicated by timestamp, last 7 days, sorted."""
+    pts = {int(t): a for t, a in (old or []) if t >= now - KEEP_SECONDS}
+    for t, a in new_points:
+        if a is not None and t >= now - KEEP_SECONDS:
+            pts[int(t)] = a
+    return [[t, pts[t]] for t in sorted(pts)]
+
+
+# ---------------------------------------------------------------- PurpleAir
+def pa_value(row, ix):
+    pm_atm, qc = combine_channels(row[ix("pm2.5_atm_a")], row[ix("pm2.5_atm_b")])
+    pm = epa_correct_atm(pm_atm, row[ix("humidity")])
+    if row[ix("humidity")] is None and pm is not None:
+        qc = qc + "+no_humidity"
+    return pm, qc
+
+
+def pa_backfill(sid, key, now):
+    """First run for a sensor: pull 7 days of hourly history (costs API points)."""
+    q = urllib.parse.urlencode({
+        "fields": "humidity,pm2.5_atm_a,pm2.5_atm_b", "average": 60,
+        "start_timestamp": now - KEEP_SECONDS, "end_timestamp": now})
+    d = http_json(f"{PA_API}/{sid}/history?{q}", {"X-API-Key": key})
+    ix = d["fields"].index
+    pts = []
+    for row in d["data"]:
+        pm, _ = pa_value(row, ix)
+        pts.append([row[ix("time_stamp")], pm25_to_aqi(pm)])
+    return pts
+
+
+def fetch_purpleair(cfgs, prev, now):
+    key = os.environ.get("PURPLEAIR_API_KEY")
+    if not cfgs:
+        return [], "not configured"
+    if not key:
+        return [], "skipped: PURPLEAIR_API_KEY not set"
+    q = urllib.parse.urlencode({
+        "fields": PA_FIELDS,
+        "show_only": ",".join(str(c["sensor_index"]) for c in cfgs)})
+    d = http_json(f"{PA_API}?{q}", {"X-API-Key": key})
+    ix = d["fields"].index
+    rows = {r[ix("sensor_index")]: r for r in d["data"]}
+    out = []
+    for c in cfgs:
+        sid = c["sensor_index"]
+        sid_key = f"pa{sid}"
+        old = prev.get(sid_key, {}).get("hist", [])
+        r = rows.get(sid)
+        st = base_station(c, sid_key)
+        st["link"] = f"https://map.purpleair.com/?select={sid}#14/{c.get('lat', 45.556)}/{c.get('lon', -122.6)}"
+        if r is None:
+            st.update(qc="not_reporting", hist=old)
+            out.append(st)
+            continue
+        pm, qc = pa_value(r, ix)
+        aqi = pm25_to_aqi(pm)
+        seen = r[ix("last_seen")] or now
+        new = [[seen, aqi]]
+        if not old:
+            try:
+                new = pa_backfill(sid, key, now) + new
+            except Exception as e:  # history is a bonus; never fail the run
+                log(f"PurpleAir history for {sid} failed: {e}")
+        st.update(lat=r[ix("latitude")] or st["lat"], lon=r[ix("longitude")] or st["lon"],
+                  aqi=aqi, pm=None if pm is None else round(pm, 1), pollutant="PM2.5",
+                  measured=seen, qc=qc, hist=merge_hist(old, new, now))
+        if now - seen > 3 * 3600:
+            st["qc"] = "stale"
+        out.append(st)
+    return out, f"ok: {len(rows)}/{len(cfgs)} sensors reporting"
+
+
+# ------------------------------------------------------------------- AirNow
+def airnow_rows(hour_utc):
+    url = AIRNOW_FILE.format(y=f"{hour_utc:%Y}", ymd=f"{hour_utc:%Y%m%d}",
+                             ymdh=f"{hour_utc:%Y%m%d%H}")
+    text = http_get(url, timeout=90).decode("utf-8", "replace")
+    for rec in csv.reader(io.StringIO(text)):
+        if not rec or rec[0].strip().upper() == "AQSID":
+            continue  # header row, if the file has one
+        yield dict(zip(AIRNOW_COLS, (v.strip() for v in rec)))
+
+
+def airnow_time(r):
+    dt = datetime.strptime(f"{r['ValidDate']} {r['ValidTime']}", "%m/%d/%y %H:%M")
+    return int(dt.replace(tzinfo=timezone.utc).timestamp())
+
+
+def fetch_airnow(cfgs, prev, now, hours_back):
+    if not cfgs:
+        return [], "not configured"
+    want = {c["aqs"][-9:]: c for c in cfgs}
+    found = {}   # aqs -> list of rows, newest first
+    files = 0
+    top = datetime.fromtimestamp(now, timezone.utc).replace(minute=0, second=0, microsecond=0)
+    for h in range(0, hours_back + 1):
+        hour = top - timedelta(hours=h)
+        try:
+            rows = list(airnow_rows(hour))
+        except Exception as e:
+            log(f"AirNow file {hour:%Y%m%d%H} not available: {e}")
+            continue
+        files += 1
+        for r in rows:
+            k = r.get("AQSID", "")[-9:]
+            if k in want:
+                found.setdefault(k, []).append(r)
+    out = []
+    for k, c in want.items():
+        sid_key = f"aqs{k}"
+        old = prev.get(sid_key, {}).get("hist", [])
+        st = base_station(c, sid_key)
+        st["aqs"] = f"{k[:2]}-{k[2:5]}-{k[5:]}"
+        st["link"] = "https://aqi.oregon.gov/"
+        rows = sorted(found.get(k, []), key=airnow_time, reverse=True)
+        pts = []
+        latest = None
+        for r in rows:
+            aqi = num(r["PM25_AQI"])
+            if aqi is not None:
+                pts.append([airnow_time(r) + 3600, int(round(aqi))])
+                latest = latest or r
+        if latest is None and rows:
+            latest = rows[0]
+        if latest is None:
+            st.update(qc="not_reporting", hist=old)
+            out.append(st)
+            continue
+        pm_aqi = num(latest["PM25_AQI"])
+        extra = {}
+        for p, label in (("OZONE", "Ozone"), ("NO2", "NO₂"), ("PM10", "PM10")):
+            v = num(latest.get(f"{p}_AQI"))
+            if v is not None:
+                extra[label] = int(round(v))
+        st.update(lat=num(latest["Latitude"]) or st["lat"], lon=num(latest["Longitude"]) or st["lon"],
+                  aqi=None if pm_aqi is None else int(round(pm_aqi)),
+                  pm=num(latest["PM25"]), pollutant="PM2.5 (NowCast)",
+                  measured=airnow_time(latest) + 3600,  # value covers the hour starting ValidTime
+                  qc="ok" if pm_aqi is not None else "no_pm25",
+                  extra=extra, airnow_name=latest["SiteName"],
+                  hist=merge_hist(old, pts, now))
+        if now - st["measured"] > 4 * 3600:
+            st["qc"] = "stale"
+        out.append(st)
+    n = sum(1 for s in out if s["qc"] in ("ok", "no_pm25"))
+    return out, f"ok: {n}/{len(cfgs)} sites from {files} hourly files"
+
+
+def base_station(c, sid_key):
+    return {"id": sid_key, "name": c["name"], "network": c["network"],
+            "operator": c.get("operator", ""), "note": c.get("note", ""),
+            "also": c.get("also", ""), "lat": c.get("lat"), "lon": c.get("lon"),
+            "aqi": None, "pm": None, "pollutant": "PM2.5", "measured": None,
+            "qc": "", "extra": {}, "hist": []}
+
+
+def main():
+    cfg_path, prev_path, out_path = sys.argv[1:4]
+    now = int(time.time())
+    cfg = json.load(open(cfg_path))["stations"]
+    try:
+        prev = {s["id"]: s for s in json.load(open(prev_path)).get("stations", [])}
+    except Exception:
+        prev = {}
+
+    stations, sources = [], {}
+    # Backfill a day of AirNow history the first time, then 6 h each run so
+    # skipped or late runs do not leave gaps (AirNow refreshes files for 72 h).
+    hours_back = 6 if prev else 24
+    for name, fn, args in (
+            ("purpleair", fetch_purpleair, ([c for c in cfg if c["source"] == "purpleair"], prev, now)),
+            ("airnow", fetch_airnow, ([c for c in cfg if c["source"] == "airnow"], prev, now, hours_back))):
+        try:
+            got, msg = fn(*args)
+        except Exception as e:
+            # keep the last good values for this source instead of blanking the map
+            got = [s for s in prev.values() if (s["id"].startswith("pa") if name == "purpleair" else s["id"].startswith("aqs"))]
+            for s in got:
+                s["qc"] = "stale"
+            msg = f"error: {e}"
+        stations += got
+        sources[name] = msg
+        log(f"{name}: {msg}")
+
+    with open(out_path, "w") as f:
+        json.dump({"updated": now, "sources": sources, "stations": stations},
+                  f, separators=(",", ":"), ensure_ascii=False)
+    print(f"Wrote {len(stations)} stations")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,27 @@
+{
+  "_about": "Stations shown on live.html. Add or remove entries here; no code changes needed. PurpleAir sensors need sensor_index (the number in the map's select= link). Regulatory monitors need their 9-digit EPA AQS site ID. lat/lon are fallbacks: the live feed's coordinates are used when present.",
+  "stations": [
+    {"source": "purpleair", "sensor_index": 300661, "lat": 45.560505, "lon": -122.59736, "name": "Roselawn",
+     "network": "PurpleAir", "operator": "Community sensor"},
+    {"source": "purpleair", "sensor_index": 161607, "lat": 45.56723, "lon": -122.608864, "name": "NE 52nd Ave",
+     "network": "PurpleAir", "operator": "Community sensor"},
+    {"source": "purpleair", "sensor_index": 120479, "lat": 45.55702, "lon": -122.613205, "name": "Cully Grove",
+     "network": "PurpleAir", "operator": "Community sensor"},
+    {"source": "purpleair", "sensor_index": 240943, "lat": 45.552452, "lon": -122.59834, "name": "Roseway",
+     "network": "PurpleAir", "operator": "Community sensor"},
+
+    {"source": "airnow", "aqs": "410510039", "name": "Portland McDaniel High School",
+     "network": "Oregon DEQ", "operator": "Oregon DEQ (aqi.oregon.gov)",
+     "lat": 45.5419, "lon": -122.5797,
+     "note": "DEQ Air Quality Index station."},
+    {"source": "airnow", "aqs": "410512011", "name": "Portland Cully Helensview",
+     "network": "Oregon DEQ", "operator": "Oregon DEQ (aqi.oregon.gov) · EPA AQS",
+     "also": "EPA",
+     "lat": 45.5634, "lon": -122.5753,
+     "note": "DEQ Air Quality Index station at Helensview School, also a DEQ air toxics site. Air toxics are lab samples, published in EPA's AQS database months later, so they are not live."},
+    {"source": "airnow", "aqs": "410512010", "name": "Portland NATTS (Humboldt School)",
+     "network": "EPA", "operator": "EPA National Air Toxics Trends Station, run by Oregon DEQ",
+     "lat": 45.55808, "lon": -122.670982,
+     "note": "EPA's Portland air toxics trends station. The live value is DEQ's PM2.5 sensor estimate at the site; air toxics are lab samples, not live."}
+  ]
+}

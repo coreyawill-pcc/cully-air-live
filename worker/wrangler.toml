@@ -1,0 +1,13 @@
+name = "cully-air-live-cron"
+main = "index.js"
+compatibility_date = "2026-12-01"
+
+[triggers]
+crons = ["*/15 * * * *"]
+
+[vars]
+REPO = "coreyawill-pcc/cully-air-live"
+WORKFLOW = "update-data.yml"
+BRANCH = "main"
+
+# GITHUB_TOKEN is a secret: npx wrangler secret put GITHUB_TOKEN

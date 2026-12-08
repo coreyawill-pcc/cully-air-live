@@ -1,0 +1,44 @@
+name: Update air quality data
+
+# Started every 15 min by the Cloudflare Worker in worker/ (reliable), with
+# GitHub's own schedule as a backup (GitHub often runs it late or skips it).
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Get previous data (keeps the rolling 7-day history)
+        run: |
+          mkdir -p out
+          git fetch origin data --depth=1 && git show FETCH_HEAD:stations.json > out/prev.json || echo '{}' > out/prev.json
+
+      - name: Fetch PurpleAir + Oregon DEQ + EPA
+        env:
+          PURPLEAIR_API_KEY: ${{ secrets.PURPLEAIR_API_KEY }}
+        run: python3 scripts/fetch_stations.py stations_config.json out/prev.json out/stations.json
+
+      - name: Publish stations.json to the data branch (one commit, no history bloat)
+        run: |
+          cd out
+          rm prev.json
+          git init -q
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q -b data
+          git add stations.json
+          git commit -q -m "Update data $(date -u +%FT%TZ)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
