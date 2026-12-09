@@ -115,7 +115,8 @@ const key = p => p.cat === 'permit' ? p.permit : p.cat;
 const halo = L.geoJSON(SITES, {filter: f => f.properties.concern, interactive: false,
   pointToLayer: (f, ll) => L.circleMarker(ll, {radius: 15, color: CONC, weight: 3, fill: false, interactive: false})}).addTo(map);
 ['hsis', 'none', ...ORD].forEach(k => groups[k].bringToFront && groups[k].bringToFront());
-const VIEW = L.latLngBounds([[45.548, -122.638], [45.592, -122.562]]);
+const VIEW = L.latLngBounds([[45.553, -122.636], [45.589, -122.562]]);
+map.options.zoomSnap = 0.25;
 map.fitBounds(VIEW, {paddingTopRight: [innerWidth > 700 ? 250 : 10, 10]});
 map.setMinZoom(map.getZoom() - 1);
 map.setMaxBounds(VIEW.pad(0.6)); map.options.maxBoundsViscosity = 1;
