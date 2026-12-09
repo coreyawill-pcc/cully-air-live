@@ -117,10 +117,10 @@ const halo = L.geoJSON(SITES, {filter: f => f.properties.concern, interactive: f
 ['hsis', 'none', ...ORD].forEach(k => groups[k].bringToFront && groups[k].bringToFront());
 const VIEW = L.latLngBounds([[45.5445, -122.637], [45.5905, -122.552]]);
 map.options.zoomSnap = 0.25;
-map.fitBounds(VIEW, {paddingTopRight: [innerWidth > 700 ? 250 : 10, 10]});
+map.fitBounds(VIEW, {paddingBottomLeft: [innerWidth > 700 ? 250 : 10, 10]});
 map.setMinZoom(map.getZoom() - 1);
 map.setMaxBounds(VIEW.pad(0.6)); map.options.maxBoundsViscosity = 1;
-const legend = L.control({position: 'topright'});
+const legend = L.control({position: 'bottomleft'});
 legend.onAdd = () => {
   const d = L.DomUtil.create('div', 'panel');
   const n = k => SITES.features.filter(f => key(f.properties) === k).length;
