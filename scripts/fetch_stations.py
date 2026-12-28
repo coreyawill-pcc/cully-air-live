@@ -29,7 +29,9 @@ from aq_common import combine_channels, epa_correct_atm, http_get, http_json, pm
 
 KEEP_SECONDS = 7 * 86400
 PA_API = "https://api.purpleair.com/v1/sensors"
-PA_FIELDS = "name,latitude,longitude,humidity,pm2.5_atm_a,pm2.5_atm_b,last_seen"
+# Every field costs API points per sensor per run, so names and coordinates come
+# from stations_config.json instead of being requested each time.
+PA_FIELDS = "humidity,pm2.5_atm_a,pm2.5_atm_b,last_seen"
 AIRNOW_FILE = "https://files.airnowtech.org/airnow/{y}/{ymd}/HourlyAQObs_{ymdh}.dat"
 AIRNOW_COLS = ["AQSID", "SiteName", "Status", "EPARegion", "Latitude", "Longitude",
                "Elevation", "GMTOffset", "CountryCode", "StateName", "ValidDate",
@@ -117,8 +119,7 @@ def fetch_purpleair(cfgs, prev, now):
                 new = pa_backfill(sid, key, now) + new
             except Exception as e:  # history is a bonus; never fail the run
                 log(f"PurpleAir history for {sid} failed: {e}")
-        st.update(lat=r[ix("latitude")] or st["lat"], lon=r[ix("longitude")] or st["lon"],
-                  aqi=aqi, pm=None if pm is None else round(pm, 1), pollutant="PM2.5",
+        st.update(aqi=aqi, pm=None if pm is None else round(pm, 1), pollutant="PM2.5",
                   measured=seen, qc=qc, hist=merge_hist(old, new, now))
         if now - seen > 3 * 3600:
             st["qc"] = "stale"

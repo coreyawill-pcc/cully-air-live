@@ -1,5 +1,5 @@
 {
-  "_about": "Stations shown on live.html. Add or remove entries here; no code changes needed. PurpleAir sensors need sensor_index (the number in the map's select= link). Regulatory monitors need their 9-digit EPA AQS site ID. lat/lon are fallbacks: the live feed's coordinates are used when present.",
+  "_about": "Stations shown on live.html. Add or remove entries here; no code changes needed. PurpleAir sensors need sensor_index (the number in the map's select= link). Regulatory monitors need their 9-digit EPA AQS site ID. lat/lon are required for PurpleAir sensors (they set the pin; the script does not request them, to save API points). For regulatory monitors they are fallbacks: the live feed's coordinates are used when present.",
   "stations": [
     {"source": "purpleair", "sensor_index": 300661, "lat": 45.560505, "lon": -122.59736, "name": "Roselawn",
      "network": "PurpleAir", "operator": "Community sensor"},
