@@ -55,6 +55,9 @@ clean, and on every 15-minute run while any sensor's last AQI is above 50
 (`PA_WATCH_AQI` in `scripts/fetch_stations.py`). Runs in between reuse the last
 readings. Names and coordinates come from `stations_config.json`.
 
+After an outage, Actions → *Update air quality data* → **Run workflow** with
+**Fill holes** ticked pulls the missing hours (last 7 days) from PurpleAir.
+
 **Oregon DEQ and EPA.** aqi.oregon.gov's API needs a logged-in browser session,
 so it isn't scripted. DEQ sends the same real-time readings to EPA's AirNow,
 which posts them as hourly files at `files.airnowtech.org` (no key; posted

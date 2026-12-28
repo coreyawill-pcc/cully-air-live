@@ -4,6 +4,11 @@ name: Update air quality data
 # GitHub's own schedule as a backup (GitHub often runs it late or skips it).
 on:
   workflow_dispatch:
+    inputs:
+      fill_gaps:
+        description: "Fill holes in the last 7 days of PurpleAir history (uses API points)"
+        type: boolean
+        default: false
   schedule:
     - cron: "7,22,37,52 * * * *"
 
@@ -29,6 +34,7 @@ jobs:
       - name: Fetch PurpleAir + Oregon DEQ + EPA
         env:
           PURPLEAIR_API_KEY: ${{ secrets.PURPLEAIR_API_KEY }}
+          FILL_GAPS: ${{ inputs.fill_gaps }}
         run: python3 scripts/fetch_stations.py stations_config.json out/prev.json out/stations.json
 
       - name: Publish stations.json to the data branch (one commit, no history bloat)

@@ -77,11 +77,11 @@ def pa_value(row, ix):
     return pm, qc
 
 
-def pa_backfill(sid, key, now):
-    """First run for a sensor: pull 7 days of hourly history (costs API points)."""
+def pa_backfill(sid, key, now, start=None, end=None):
+    """Hourly history (costs API points): 7 days by default, or start..end."""
     q = urllib.parse.urlencode({
         "fields": "humidity,pm2.5_atm_a,pm2.5_atm_b", "average": 60,
-        "start_timestamp": now - KEEP_SECONDS, "end_timestamp": now})
+        "start_timestamp": start or now - KEEP_SECONDS, "end_timestamp": end or now})
     d = http_json(f"{PA_API}/{sid}/history?{q}", {"X-API-Key": key})
     ix = d["fields"].index
     pts = []
@@ -89,6 +89,16 @@ def pa_backfill(sid, key, now):
         pm, _ = pa_value(row, ix)
         pts.append([row[ix("time_stamp")], pm25_to_aqi(pm)])
     return pts
+
+
+def fill_gaps(sid, key, hist, now):
+    """Fetch hourly history for every hole over 3 h in the last 7 days."""
+    new = []
+    for (a, _), (b, _) in zip(hist, hist[1:]):
+        if b - a > 3 * 3600:
+            new += [p for p in pa_backfill(sid, key, now, a, b) if a < p[0] < b]
+    log(f"PurpleAir {sid}: filled {len(new)} missing hours")
+    return new
 
 
 def purpleair_wait(cfgs, prev, checked, now):
@@ -117,7 +127,8 @@ def fetch_purpleair(cfgs, prev, now, checked=0):
         return [], "not configured"
     if not key:
         return [], "skipped: PURPLEAIR_API_KEY not set"
-    if purpleair_wait(cfgs, prev, checked, now) > 0:
+    fill = os.environ.get("FILL_GAPS") == "true"
+    if not fill and purpleair_wait(cfgs, prev, checked, now) > 0:
         return reuse_purpleair(cfgs, prev, now), \
             f"ok: reused readings checked {round((now - checked) / 60)} min ago (saves points)"
     q = urllib.parse.urlencode({
@@ -148,6 +159,11 @@ def fetch_purpleair(cfgs, prev, now, checked=0):
                 new = pa_backfill(sid, key, now) + new
             except Exception as e:  # history is a bonus; never fail the run
                 log(f"PurpleAir history for {sid} failed: {e}")
+        elif fill:
+            try:
+                new += fill_gaps(sid, key, merge_hist(old, new, now), now)
+            except Exception as e:
+                log(f"PurpleAir gap fill for {sid} failed: {e}")
         st.update(aqi=aqi, pm=None if pm is None else round(pm, 1), pollutant="PM2.5",
                   measured=seen, qc=qc, hist=merge_hist(old, new, now))
         if now - seen > 3 * 3600:

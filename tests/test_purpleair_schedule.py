@@ -52,4 +52,19 @@ runs(4)
 assert runs(4) == 4                        # errors: keep retrying each run
 state["fail"] = False
 assert runs(1) == 1                        # and recover at once
+
+# Gap fill: only the hole is requested, and only its hours are added
+urls = []
+
+
+def fake_hist(url, headers=None):
+    urls.append(url)
+    return {"fields": ["time_stamp", "humidity", "pm2.5_atm_a", "pm2.5_atm_b"],
+            "data": [[t, 50, 5.0, 5.0] for t in range(0, 40000, 3600)]}
+
+
+f.http_json = fake_hist
+got = f.fill_gaps(1, "k", [[1000, 5], [1900, 5], [20000, 5], [20900, 5]], 21000)
+assert len(urls) == 1 and "start_timestamp=1900" in urls[0] and "end_timestamp=20000" in urls[0]
+assert [p[0] for p in got] == [3600, 7200, 10800, 14400, 18000]
 print("all tests passed")
