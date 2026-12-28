@@ -37,7 +37,7 @@ No server and no keys in the page: the PurpleAir key lives in a GitHub secret.
 | `scripts/fetch_stations.py` | Builds `stations.json`, keeps 7 days of history, backfills gaps |
 | `scripts/aq_common.py` | EPA PurpleAir correction, A/B channel check, PM2.5 → AQI |
 | `worker/` | Cloudflare Worker that runs the workflow on time |
-| `tests/` | `python3 tests/test_aq_common.py` |
+| `tests/` | `python3 tests/test_aq_common.py`, `python3 tests/test_purpleair_schedule.py` |
 
 ## Data sources and methods
 
@@ -49,6 +49,11 @@ one the PurpleAir map applies under *Apply conversion → US EPA* (Barkjohn et
 al. 2021, extended for smoke; ranges 0–30, 30–50, 50–210, 210–260, ≥260 µg/m³;
 50% humidity assumed if the sensor reports none). The first run pulls 7 days of
 hourly history per sensor.
+
+To save API points, PurpleAir is checked about once an hour while the air is
+clean, and on every 15-minute run while any sensor's last AQI is above 50
+(`PA_WATCH_AQI` in `scripts/fetch_stations.py`). Runs in between reuse the last
+readings. Names and coordinates come from `stations_config.json`.
 
 **Oregon DEQ and EPA.** aqi.oregon.gov's API needs a logged-in browser session,
 so it isn't scripted. DEQ sends the same real-time readings to EPA's AirNow,
@@ -93,7 +98,7 @@ Create → Worker → name it `cully-air-live-cron` → Deploy → Edit code →
 
 **Option B, command line.** `cd worker && npx wrangler deploy && npx wrangler secret put GITHUB_TOKEN` (and optionally `npx wrangler secret put RUN_KEY`).
 
-**Check it.** Open the Worker's URL (`https://cully-air-live-cron.<you>.workers.dev/`): it shows the last workflow run. `…/?run=<RUN_KEY>` starts one now, which is handy right before a presentation. The Actions tab shows runs as *workflow_dispatch* when they come from the Worker.
+**Check it.** Open the Worker's URL (`https://cully-air-live-cron.<you>.workers.dev/`): it shows the last workflow run. `…/?run=<RUN_KEY>` starts one now (PurpleAir is only re-checked if its hourly or 15-minute wait is up). The Actions tab shows runs as *workflow_dispatch* when they come from the Worker.
 
 ## Adding a monitor
 

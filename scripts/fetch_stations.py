@@ -31,6 +31,11 @@ KEEP_SECONDS = 7 * 86400
 PA_API = "https://api.purpleair.com/v1/sensors"
 # Every field costs API points per sensor per run, so names and coordinates come
 # from stations_config.json instead of being requested each time.
+# PurpleAir is checked about hourly while the air is clean and on every 15-minute
+# run while any sensor's last AQI is above PA_WATCH_AQI. Each check costs points.
+PA_WATCH_AQI = 50
+PA_CLEAN_WAIT = 50 * 60  # a bit under 60 min, so slightly early runs still count
+PA_WATCH_WAIT = 10 * 60  # skips the GitHub backup run right after a Worker run
 PA_FIELDS = "humidity,pm2.5_atm_a,pm2.5_atm_b,last_seen"
 AIRNOW_FILE = "https://files.airnowtech.org/airnow/{y}/{ymd}/HourlyAQObs_{ymdh}.dat"
 AIRNOW_COLS = ["AQSID", "SiteName", "Status", "EPARegion", "Latitude", "Longitude",
@@ -86,18 +91,42 @@ def pa_backfill(sid, key, now):
     return pts
 
 
-def fetch_purpleair(cfgs, prev, now):
+def purpleair_wait(cfgs, prev, checked, now):
+    """Seconds until the next PurpleAir check is due (0 or less = check now)."""
+    last = [prev.get(f"pa{c['sensor_index']}") for c in cfgs]
+    if not checked or None in last:  # first run, or a sensor was just added
+        return 0
+    watch = any((s.get("aqi") or 0) > PA_WATCH_AQI for s in last)
+    return (PA_WATCH_WAIT if watch else PA_CLEAN_WAIT) - (now - checked)
+
+
+def reuse_purpleair(cfgs, prev, now):
+    """Last readings, unchanged, for runs that skip the PurpleAir check."""
+    out = []
+    for c in cfgs:
+        sid_key = f"pa{c['sensor_index']}"
+        base = base_station(c, sid_key)
+        out.append({**prev[sid_key], **{k: base[k] for k in
+                    ("name", "network", "operator", "note", "also", "lat", "lon")}})
+    return out
+
+
+def fetch_purpleair(cfgs, prev, now, checked=0):
     key = os.environ.get("PURPLEAIR_API_KEY")
     if not cfgs:
         return [], "not configured"
     if not key:
         return [], "skipped: PURPLEAIR_API_KEY not set"
+    if purpleair_wait(cfgs, prev, checked, now) > 0:
+        return reuse_purpleair(cfgs, prev, now), \
+            f"ok: reused readings checked {round((now - checked) / 60)} min ago (saves points)"
     q = urllib.parse.urlencode({
         "fields": PA_FIELDS,
         "show_only": ",".join(str(c["sensor_index"]) for c in cfgs)})
     d = http_json(f"{PA_API}?{q}", {"X-API-Key": key})
     ix = d["fields"].index
     rows = {r[ix("sensor_index")]: r for r in d["data"]}
+    fetch_purpleair.checked = now
     out = []
     for c in cfgs:
         sid = c["sensor_index"]
@@ -262,16 +291,18 @@ def main():
     now = int(time.time())
     cfg = json.load(open(cfg_path))["stations"]
     try:
-        prev = {s["id"]: s for s in json.load(open(prev_path)).get("stations", [])}
+        prev_doc = json.load(open(prev_path))
+        prev = {s["id"]: s for s in prev_doc.get("stations", [])}
+        checked = prev_doc.get("purpleair_checked") or 0
     except Exception:
-        prev = {}
+        prev, checked = {}, 0
 
     stations, sources = [], {}
     # Backfill a day of AirNow history the first time, then 6 h each run so
     # skipped or late runs do not leave gaps (AirNow refreshes files for 72 h).
     hours_back = 6 if prev else 24
     for name, fn, args in (
-            ("purpleair", fetch_purpleair, ([c for c in cfg if c["source"] == "purpleair"], prev, now)),
+            ("purpleair", fetch_purpleair, ([c for c in cfg if c["source"] == "purpleair"], prev, now, checked)),
             ("airnow", fetch_airnow, ([c for c in cfg if c["source"] == "airnow"], prev, now, hours_back))):
         try:
             got, msg = fn(*args)
@@ -287,6 +318,7 @@ def main():
 
     with open(out_path, "w") as f:
         json.dump({"updated": now, "sources": sources, "stations": stations,
+                   "purpleair_checked": getattr(fetch_purpleair, "checked", checked),
                    "airnow_nearby": getattr(fetch_airnow, "diagnostics", {})},
                   f, separators=(",", ":"), ensure_ascii=False)
     print(f"Wrote {len(stations)} stations")
